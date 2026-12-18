@@ -1,4 +1,4 @@
-# Architecture — service Booking (v2.7.0)
+# Architecture — service Booking (v2.8.0)
 
 Documentation technique du service **Booking**. Contexte global du projet :
 [`projet_fil_rouge_parking_cadrage_metier.md`](./projet_fil_rouge_parking_cadrage_metier.md).
@@ -77,7 +77,8 @@ flowchart TB
 
 - **`domain/`** : dataclasses et règles pures (`validate_slot`, `hour_slots`). L'heure
   courante est passée en paramètre : les règles se testent sans horloge ni base.
-  Unité de temps : le **quart d'heure** (`SLOT_MINUTES = 15`, `slot_starts`, `slot_floor`).
+  Réservation à l'**heure pleine** (`is_booking_aligned`, v2.8.0) ; capacité stockée au
+  quart d'heure (`SLOT_MINUTES = 15`, `slot_starts`, `slot_floor`).
 - **`ports/`** : interfaces (`ABC`) dont `application/` a besoin.
 - **`application/`** : cas d'usage `ReservationService`, `CapacityService`,
   `ParkingSyncService`. Ils n'utilisent que les ports.
@@ -165,7 +166,7 @@ convertit dans les deux sens. Aucun cas d'usage ne manipule un objet ORM.
 | `vehicle_id` | `str` | Identifiant pseudonymisé renvoyé par Vehicles, **jamais la plaque**. |
 | `email` | `str` | Transmis à Messages pour la confirmation. |
 | `place_type` | `PlaceType` | `STANDARD`, `HANDICAPPED`, `ELECTRIC`, `XL`, `TWO_WHEELS` : codes communs à tous les services. |
-| `start_at` / `end_at` | `datetime` | UTC sans fuseau, sur un quart d'heure (:00, :15, :30, :45) ; `end_at` exclu. |
+| `start_at` / `end_at` | `datetime` | UTC sans fuseau, sur une heure pleine (:00) ; `end_at` exclu. |
 | `status` | `ReservationStatus` | Voir cycle de vie. |
 | `price_amount`, `price_reference` | `Decimal`, `str` | Montant et `quote_id` renvoyés par Pricing. |
 | `payment_id` | `str` | Identifiant du paiement chez Payment. |
@@ -182,9 +183,12 @@ Le calendrier est lu et écrit par plages (`find_range`, `get_range`, `save_many
 une réservation de 7 jours touche 672 quarts d'heure, la synchro Parking plus de
 3 500 par type, en quelques requêtes seulement.
 
-**Écart assumé avec le cadrage** (§2.6 : tranches d'une heure sur heures pleines) :
-réservation au quart d'heure, cohérente avec la facturation de Pricing, elle aussi
-au quart d'heure (« tout quart d'heure entamé est dû »). **Pas d'affectation d'une place précise** : Booking
+**Réservation à l'heure pleine (v2.8.0)**, comme le cadrage (§2.6). La v2.7.0 acceptait
+le quart d'heure en supposant Pricing facturé au quart d'heure ; c'était vrai du mock,
+pas du vrai service : en mode `reserved`, Pricing refuse toute durée qui n'est pas un
+multiple de 60 minutes (400 `INVALID_DURATION`), et ces réservations échouaient en ligne
+(502). Booking les refuse désormais d'emblée (422). Le stockage au quart d'heure est
+conservé : une heure consomme ses 4 quarts d'heure, sans nouvelle migration. **Pas d'affectation d'une place précise** : Booking
 gère un stock réservable, Access attribue la place à l'entrée.
 
 ### Cycle de vie
@@ -293,7 +297,7 @@ sequenceDiagram
     participant DB as Base
 
     C->>S: POST /reservations
-    S->>S: validate_slot (quarts d'heure, 30 jours, 7 jours max)
+    S->>S: validate_slot (heures pleines, 30 jours, 7 jours max)
     S->>DB: capacité disponible ?
     par réveil en parallèle
         S->>V: plaque -> vehicle_id
@@ -430,7 +434,7 @@ métier et latence p50 / p95 / p99.
 | Clé d'API unique | `API_KEY`, en-tête `X-API-Key`, sur toutes les routes sauf `/health` ; partagée avec le front et Access. `/metrics` accepte aussi `Authorization: Bearer` (format de Prometheus). |
 | Comparaison | Temps constant (`hmac.compare_digest`) ; 401 sans clé ou clé fausse. |
 | Échec fermé | Sans `API_KEY` configurée, tout est refusé (et signalé au démarrage). |
-| Entrées | Créneau au quart d'heure, plaque 2 à 20 caractères `[A-Za-z0-9 -]`, e-mail validé, `vehicle_id` 128 caractères, code de réservation `^\d{6}$`. |
+| Entrées | Créneau à l'heure pleine, plaque 2 à 20 caractères `[A-Za-z0-9 -]`, e-mail validé, `vehicle_id` 128 caractères, code de réservation `^\d{6}$`. |
 | Erreurs | 500 générique avec `correlation_id`, détail seulement dans les logs. |
 | En-têtes | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. |
 | Secrets | Jamais dans Git (variables Render, `.env` ignoré) ; clés sortantes par service (`*_API_KEY`). |

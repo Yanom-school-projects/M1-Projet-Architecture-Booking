@@ -266,13 +266,14 @@ def test_duree_sans_les_taches_de_fond():
     assert REGISTRY.get_sample_value("http_request_duration_seconds_sum", labels) < 0.4
 
 
-def test_reservation_au_quart_d_heure_7h45_16h30(client, fakes):
+def test_reservation_au_quart_d_heure_refusee_7h45_16h30(client, fakes):
+    """Pricing refuse les durées qui ne sont pas des heures pleines : Booking
+    refuse donc le créneau d'emblée (422), sans rien réserver ni facturer."""
     day, _ = future_slot(hour=7)
     start, end = day + timedelta(minutes=45), day + timedelta(hours=9, minutes=30)
     put_capacity(client, start, end, 1)
 
     response = client.post(f"{PREFIX}/reservations", json=reservation_body(start, end))
 
-    assert response.status_code == 201, response.text
-    assert response.json()["start_at"] == start.isoformat() + "Z"
-    assert response.json()["end_at"] == end.isoformat() + "Z"
+    assert response.status_code == 422, response.text
+    assert "heure pleine" in response.text

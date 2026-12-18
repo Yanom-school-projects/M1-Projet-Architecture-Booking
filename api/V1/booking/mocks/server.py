@@ -87,8 +87,23 @@ class QuoteRequest(BaseModel):
 def quote(payload: QuoteRequest):
     if payload.zone not in RATES:
         raise HTTPException(404, {"code": "ZONE_NOT_FOUND", "message": payload.zone})
-    quarters = -(-payload.duration_min // 15)  # tout quart d'heure entamé est dû
-    amount = (RATES[payload.zone] * quarters / 4).quantize(Decimal("0.01"))
+    # Comme le vrai Pricing : en mode réservé, la durée doit être un multiple
+    # de 60 minutes (sinon 400 INVALID_DURATION) ; le sans-réservation est au
+    # quart d'heure entamé.
+    if payload.mode == "reserved":
+        if payload.duration_min % 60:
+            raise HTTPException(
+                400,
+                {
+                    "code": "INVALID_DURATION",
+                    "message": "reserved mode requires duration_min to be a multiple of 60, "
+                    f"got {payload.duration_min}",
+                },
+            )
+        amount = (RATES[payload.zone] * payload.duration_min / 60).quantize(Decimal("0.01"))
+    else:
+        quarters = -(-payload.duration_min // 15)  # tout quart d'heure entamé est dû
+        amount = (RATES[payload.zone] * quarters / 4).quantize(Decimal("0.01"))
     return {
         "quote_id": str(uuid.uuid4()),
         "grid_id": "mock-grid",

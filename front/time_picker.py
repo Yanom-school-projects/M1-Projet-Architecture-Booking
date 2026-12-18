@@ -1,13 +1,13 @@
 """Sélecteur d'heure à roulettes (composant Streamlit personnalisé).
 
 Un seul bloc « HH : MM », comme sur un téléphone : on fait défiler la roulette
-des heures (00 à 23) et celle des minutes (00, 15, 30, 45) ; la valeur au
+des heures (00 à 23) ; les minutes sont fixées à 00, car une réservation se
+fait à l'heure pleine (exigence de Pricing). La valeur au
 centre, dans la bande en surbrillance, est celle retenue. Molette, doigt,
 clic maintenu et tiré vers le haut ou le bas (avec élan), clic sur une valeur
-ou flèches du clavier. Les roulettes tournent en boucle : après 23 vient 00,
-après 45 vient 00.
+ou flèches du clavier. La roulette tourne en boucle : après 23 vient 00.
 
-La valeur ("07:45") est renvoyée à Python avec le reste du formulaire, au
+La valeur ("07:00") est renvoyée à Python avec le reste du formulaire, au
 moment où il est envoyé. Code de confiance écrit ici : aucune donnée saisie
 par l'utilisateur n'est injectée dans le HTML (seuls un libellé fixe et
 l'heure "HH:MM" sont passés)."""
@@ -81,6 +81,7 @@ _CSS = """
 }
 .item.selected { opacity: 1; font-size: 22px; font-weight: 600; }
 .sep { font-size: 24px; font-weight: 600; }
+.fixed { width: 64px; text-align: center; font-size: 22px; font-weight: 600; }
 """
 
 _JS = """
@@ -88,9 +89,9 @@ export default function (component) {
   const { data, setStateValue, parentElement } = component;
   const pad = (n) => String(n).padStart(2, "0");
   const HOURS = Array.from({ length: 24 }, (_, i) => i);
-  const MINUTES = [0, 15, 30, 45];
-  let [hour, minute] = (data.value || "08:00").split(":").map(Number);
-  if (!MINUTES.includes(minute)) minute = 0;
+  // Réservation à l'heure pleine : les minutes sont toujours 00.
+  let [hour] = (data.value || "08:00").split(":").map(Number);
+  const minute = 0;
 
   parentElement.querySelector(".time-picker")?.remove();
   const wrapper = document.createElement("div");
@@ -111,7 +112,7 @@ export default function (component) {
 
   // Roulette en boucle : la liste est répétée plusieurs fois et, une fois la
   // roulette arrêtée, on revient sans saut visible sur la copie du milieu.
-  // 23 est donc suivi de 00, et 00 précédé de 23 (45 / 00 pour les minutes).
+  // 23 est donc suivi de 00, et 00 précédé de 23.
   function wheel(values, current, label, onChange) {
     const n = values.length;
     const copies = Math.max(9, Math.ceil(160 / n) | 1); // nombre impair, au moins 160 lignes
@@ -224,7 +225,7 @@ export default function (component) {
   root.append(
     wheel(HOURS, hour, "Heures", (v) => { hour = v; }),
     sep,
-    wheel(MINUTES, minute, "Minutes", (v) => { minute = v; }),
+    Object.assign(document.createElement("div"), { className: "fixed", textContent: "00" }),
   );
 }
 """
@@ -243,5 +244,5 @@ def time_wheel(label: str, default: dtime, key: str) -> dtime:
     )
     text = result.time or default_text
     st.session_state[f"{key}-value"] = text
-    hour, minute = (int(part) for part in text.split(":"))
-    return dtime(hour, minute)
+    hour = int(text.split(":")[0])
+    return dtime(hour, 0)

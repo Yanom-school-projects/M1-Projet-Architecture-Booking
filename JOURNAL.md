@@ -214,6 +214,29 @@ Suite
 
 ---
 
+## 18 décembre — version 2.8.0, retour à l'heure pleine
+
+Constat
+- vérification avant la soutenance : le **vrai Pricing refuse le quart d'heure**. En mode `reserved`, `POST /simulate` et `/quote` renvoient 400 `INVALID_DURATION` (« duration_min must be a multiple of 60 ») pour 15, 30, 45, 75, 90, 105, 135 ou 150 minutes, et acceptent 60, 120 ou 1 440 minutes (2,50 € l'heure en STANDARD) ;
+- l'hypothèse de la v2.7.0 (« Pricing facture au quart d'heure ») venait du mock, pas du vrai service ;
+- test réel sur Booking en ligne (v2.7.0) : 9 h - 9 h 45 → **502 « Échec de la tarification »** ; 9 h - 10 h → 201 `pending_payment` ;
+- les 16 réservations de la base en ligne sont toutes sur des heures pleines : aucune réservation au quart d'heure n'a jamais abouti ;
+- Payment n'est pas concerné : il reçoit un montant, pas une durée.
+
+Fait
+- **retour à la réservation à l'heure pleine**, comme le prévoit le cadrage (§2.6) : début et fin sur :00, sinon 422 avant tout appel à Vehicles, Pricing ou Payment ; l'heure en cours reste réservable ;
+- capacité **toujours stockée au quart d'heure** : une heure consomme ses 4 quarts d'heure ; pas de nouvelle migration de la base en ligne, et repasser au quart d'heure ne demanderait que d'assouplir la règle si Pricing l'accepte un jour ;
+- front : minutes fixées à 00 (roulette des heures seule), créneau par défaut sur la prochaine heure pleine ;
+- mock Pricing aligné sur le vrai contrat (400 `INVALID_DURATION` hors multiple de 60 en mode réservé) ;
+- tests de règles réécrits pour l'heure pleine, le test « 7 h 45 - 16 h 30 » vérifie désormais le refus (422) ; 125 tests pytest au vert ;
+- version **2.8.0**.
+
+Problèmes
+- le passage au quart d'heure avait été validé avec les mocks seulement : le contrat réel de Pricing n'avait pas été vérifié ;
+- le front proposait aussi l'annulation, alors que personne ne gère le remboursement : non utilisée à la démonstration.
+
+---
+
 ## Point d'étape au 28 octobre
 
 ### État par aspect de maturité

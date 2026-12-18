@@ -38,10 +38,10 @@ PLACE_TYPES = {
 }
 
 # Mêmes règles que Booking, vérifiées ici pour afficher un message clair avant
-# tout appel : créneaux au quart d'heure, 30 jours à l'avance, 7 jours au plus.
+# tout appel : créneaux à l'heure pleine, 30 jours à l'avance, 7 jours au plus.
 HORIZON_DAYS = 30
 MAX_DURATION = timedelta(days=7)
-SLOT_MINUTES = 15
+SLOT_MINUTES = 60
 DATE_FORMAT = "DD/MM/YYYY"
 
 
@@ -56,7 +56,7 @@ def pick_moment(column, label: str, default: datetime, max_day) -> datetime:
 
 
 def slot_floor(value: datetime) -> datetime:
-    """Début du quart d'heure qui contient `value` (9 h 25 -> 9 h 15)."""
+    """Début de l'heure qui contient `value` (9 h 25 -> 9 h)."""
     return value.replace(minute=value.minute - value.minute % SLOT_MINUTES, second=0, microsecond=0)
 
 
@@ -87,7 +87,7 @@ def describe_slot(start: datetime, end: datetime) -> str:
     return f"du {start:%d/%m/%Y à %H:%M} au {end:%d/%m/%Y à %H:%M} ({duration})"
 
 
-# Par défaut : du prochain quart d'heure à une heure plus tard.
+# Par défaut : de la prochaine heure pleine à une heure plus tard.
 default_start = slot_floor(now_paris) + timedelta(minutes=SLOT_MINUTES)
 default_end = default_start + timedelta(hours=1)
 today = now_paris.date()

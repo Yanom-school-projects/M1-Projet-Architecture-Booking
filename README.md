@@ -8,17 +8,18 @@ Booking gère la **disponibilité future** du parking et les **réservations** s
 Il répond à la question : « pour ce type de place, entre telle heure et telle heure, reste-t-il une place ? »,
 empêche d'accepter plus de réservations que la capacité, puis orchestre le prix (Pricing) et le paiement (Payment).
 
-Booking gère un **nombre de places par type et par quart d'heure**, jamais une place précise : l'attribution physique
+Booking gère un **nombre de places par type et par créneau horaire** (réservation à l'heure pleine), jamais une place précise : l'attribution physique
 se fait à l'entrée, côté Access et Parking. Il ne stocke jamais la plaque d'immatriculation, seulement
 l'identifiant pseudonymisé fourni par Vehicles.
 
 ## Version
 
-**2.7.0**, renvoyée par `GET /v2/booking/health`. Définie à un seul endroit (`app/__init__.py`) et marquée
-par un tag Git `v2.7.0` ; la CI vérifie que le tag et le code concordent.
+**2.8.0**, renvoyée par `GET /v2/booking/health`. Définie à un seul endroit (`app/__init__.py`) et marquée
+par un tag Git `v2.8.0` ; la CI vérifie que le tag et le code concordent.
 
 | Version | Contenu |
 |---|---|
+| 2.8.0 | **Retour à la réservation à l'heure pleine**, comme le prévoit le cadrage : le vrai Pricing refuse en mode réservé toute durée qui n'est pas un multiple de 60 minutes (400 `INVALID_DURATION`), donc toute réservation au quart d'heure échouait en ligne (502). Booking refuse désormais ces créneaux d'emblée (422). La capacité reste stockée par quart d'heure (une heure = 4 quarts d'heure, sans migration). Front : minutes fixées à 00. Mock Pricing aligné sur le vrai contrat |
 | 2.7.0 | **Réservation au quart d'heure** (ex. 7 h 45 - 16 h 30) : créneaux et capacité comptés par quart d'heure, migration automatique du calendrier horaire existant. Front : début et fin choisis par une date et un bloc **heures : minutes à roulettes** (00 à 23, puis 00, 15, 30 ou 45), qui tournent en boucle et se font glisser à la souris, au lieu d'une durée, règles vérifiées avant l'appel, message clair si Booking ne répond pas. Mock Vehicles aligné sur le vrai contrat |
 | 2.6.0 | Durée des requêtes (`http_request_duration_seconds`) et latence dans Grafana, mode secours Vehicles retiré |
 | 2.5.0 | Sécurité : clé d'API, entrées validées, erreurs 500 sans détail ; tests pytest et CI GitHub Actions |
@@ -42,7 +43,7 @@ Dernière mise à jour : **27 novembre**.
 
 | Aspect | État | Constat |
 |---|---|---|
-| Métier | 3 | Capacité par type et par quart d'heure, créneaux, cycle de vie, idempotence du paiement. Écarts assumés : annulation sans remboursement, réservation au quart d'heure (cadrage : à l'heure). |
+| Métier | 3 | Capacité par type et par quart d'heure, créneaux, cycle de vie, idempotence du paiement. Réservation à l'heure pleine, comme le cadrage. Pas de remboursement chez Payment : la route d'annulation existe mais n'est pas exploitée. |
 | API / Déploiement | 2 | Sur Render, routes sous `/v2/booking`, `/health` avec version, Swagger. Base Postgres en ligne : les réservations survivent aux mises en veille et redéploiements. |
 | Intégration | 2 | Vehicles, Pricing, Payment, Parking, RabbitMQ (Messages) réels ; Access interroge `/reservations/valid`. Correlation ID propagé à tous les appels. |
 | Interface | 2 | Front Streamlit (heure de Paris, début et fin choisis sur des roulettes heures : minutes) + tableau de bord Grafana. |
@@ -55,7 +56,7 @@ Reste à faire avant le rendu : [todolist.md](todolist.md).
 ## Fonctionnalités
 
 - [x] Je peux consulter les disponibilités d'un type de place sur un créneau.
-- [x] Je peux réserver une place sur un créneau (au quart d'heure, 30 jours max à l'avance, 7 jours max de durée).
+- [x] Je peux réserver une place sur un créneau (à l'heure pleine, 30 jours max à l'avance, 7 jours max de durée).
 - [x] Je peux empêcher de réserver plus de places que la capacité disponible.
 - [x] Je récupère auprès de Parking le nombre de places proposées à la réservation.
 - [x] Je peux demander le prix à Pricing.
@@ -118,8 +119,8 @@ Cycle de vie : `pending_payment` → `confirmed` (paiement accepté) ou `failed`
 ### En ligne
 
 1. Ouvrir le Swagger (`/docs`), cliquer sur **Authorize** et coller la clé d'API.
-2. `GET /v2/booking/availability` avec `place_type=STANDARD` et un créneau futur au quart d'heure, par exemple
-   `start_at=2026-11-02T14:00:00Z` et `end_at=2026-11-02T16:00:00Z` (ou `07:45` - `16:30`).
+2. `GET /v2/booking/availability` avec `place_type=STANDARD` et un créneau futur à l'heure pleine, par exemple
+   `start_at=2026-11-02T14:00:00Z` et `end_at=2026-11-02T16:00:00Z`.
 3. `POST /v2/booking/reservations` :
    ```json
    {
@@ -181,7 +182,7 @@ Les tests utilisent une base SQLite jetable et une clé d'API de test : ils n'ap
 
 | Fichier | Ce qui est vérifié |
 |---|---|
-| `test_rules.py` | Règles de créneau : quarts d'heure, créneau passé, horizon de 30 jours, durée max 7 jours, conversion UTC. |
+| `test_rules.py` | Règles de créneau : heures pleines (quart d'heure refusé), créneau passé, horizon de 30 jours, durée max 7 jours, conversion UTC. |
 | `test_capacity.py` | Capacité par type et par quart d'heure : quart d'heure le plus chargé, pas de réservation partielle, libération, allocation sous le réservé refusée, créneaux qui se touchent (7 h - 7 h 45 puis 7 h 45 - 9 h sur une seule place). |
 | `test_quarter_migration.py` | Migration du calendrier horaire vers le quart d'heure (une seule fois, créneaux passés ignorés), synchro Parking au quart d'heure. |
 | `test_reservation_flow.py` | Parcours métier : création, paiement accepté / refusé / en attente, pannes de Vehicles, Pricing, Payment et du bus, clé d'idempotence, annulation. |
@@ -312,7 +313,7 @@ dans Git) et partagée avec les appelants de Booking : le front, Access et Prome
 - Générer une clé : `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 
 **Validation des entrées.** Schémas Pydantic : types de place limités à la nomenclature, dates contrôlées
-(quarts d'heure, horizon, durée), e-mail validé, plaque limitée à 20 caractères (lettres, chiffres, espaces,
+(heures pleines, horizon, durée), e-mail validé, plaque limitée à 20 caractères (lettres, chiffres, espaces,
 tirets), code de réservation à 6 chiffres, `vehicle_id` limité à 128 caractères, capacité positive.
 
 **Erreurs.** Les erreurs métier renvoient un message court (`detail`). Une erreur imprévue renvoie
@@ -334,4 +335,4 @@ Architecture hexagonale : `domain/` (règles métier pures), `ports/` (interface
 `adapters/` (FastAPI, SQLAlchemy, httpx, RabbitMQ). Détails : [docs/booking_architecture.md](docs/booking_architecture.md).
 
 Le problème technique propre au service est la **gestion d'une capacité dans le temps** : une réservation
-consomme une place sur chaque quart d'heure de son créneau, et un seul quart d'heure saturé bloque tout le créneau.
+consomme une place sur chaque quart d'heure de son créneau (4 par heure, la capacité étant stockée au quart d'heure), et un seul quart d'heure saturé bloque tout le créneau.

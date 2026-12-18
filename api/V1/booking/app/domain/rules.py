@@ -2,10 +2,14 @@
 externe ou l'heure système directement (elle est injectée par l'appelant,
 pour que ces fonctions restent testables sans mock).
 
-Unité de temps : le quart d'heure (v2.7.0). Un créneau commence et finit sur
-:00, :15, :30 ou :45, et la capacité est comptée par quart d'heure. Écart
-assumé avec le cadrage métier (tranches d'une heure), aligné sur la
-facturation de Pricing, elle aussi au quart d'heure."""
+Réservation à l'heure pleine (v2.8.0) : un créneau commence et finit sur
+:00, comme le prévoit le cadrage métier et comme l'exige Pricing, qui refuse
+en mode `reserved` toute durée qui n'est pas un multiple de 60 minutes.
+
+La capacité reste stockée par quart d'heure (héritage de la v2.7.0) : une
+heure réservée consomme simplement ses quatre quarts d'heure. Le stockage
+n'a donc pas à être migré, et repasser au quart d'heure ne demanderait que
+d'assouplir `is_booking_aligned` le jour où Pricing l'accepte."""
 
 from datetime import datetime, timedelta
 
@@ -13,11 +17,23 @@ from .exceptions import InvalidSlotError
 
 SLOT_MINUTES = 15
 SLOT = timedelta(minutes=SLOT_MINUTES)
+# Granularité d'une réservation (début, fin, durée) : l'heure pleine.
+BOOKING_MINUTES = 60
 
 
 def is_slot_aligned(value: datetime) -> bool:
     """Vrai si `value` tombe pile sur un quart d'heure (:00, :15, :30, :45)."""
     return value.minute % SLOT_MINUTES == 0 and value.second == 0 and value.microsecond == 0
+
+
+def is_booking_aligned(value: datetime) -> bool:
+    """Vrai si `value` tombe pile sur une heure pleine (:00)."""
+    return value.minute % BOOKING_MINUTES == 0 and value.second == 0 and value.microsecond == 0
+
+
+def hour_floor(value: datetime) -> datetime:
+    """Début de l'heure qui contient `value` (9 h 25 -> 9 h)."""
+    return value.replace(minute=0, second=0, microsecond=0)
 
 
 def slot_floor(value: datetime) -> datetime:
@@ -33,17 +49,17 @@ def validate_slot(
     horizon_days: int,
     max_duration_hours: int,
 ) -> None:
-    """Créneau sur des quarts d'heure, horizon de réservation, durée max
+    """Créneau sur des heures pleines, horizon de réservation, durée max
     alignée sur le plafond de stationnement."""
-    if not is_slot_aligned(start_at):
-        raise InvalidSlotError("start_at doit tomber sur un quart d'heure (:00, :15, :30 ou :45)")
-    if not is_slot_aligned(end_at):
-        raise InvalidSlotError("end_at doit tomber sur un quart d'heure (:00, :15, :30 ou :45)")
+    if not is_booking_aligned(start_at):
+        raise InvalidSlotError("start_at doit tomber sur une heure pleine (ex. 09:00)")
+    if not is_booking_aligned(end_at):
+        raise InvalidSlotError("end_at doit tomber sur une heure pleine (ex. 10:00)")
     if end_at <= start_at:
         raise InvalidSlotError("end_at doit être postérieur à start_at")
 
-    # Le quart d'heure en cours reste réservable.
-    current_slot = slot_floor(now)
+    # L'heure en cours reste réservable.
+    current_slot = hour_floor(now)
     if start_at < current_slot:
         raise InvalidSlotError("Le créneau demandé est déjà passé")
 

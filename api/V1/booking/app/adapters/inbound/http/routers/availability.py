@@ -19,7 +19,7 @@ router = APIRouter()
     response_model=AvailabilityResponse,
     response_description="Disponibilité et capacité minimale libre sur le créneau demandé.",
     responses={
-        422: {"description": "Créneau invalide (hors quart d'heure, passé, ou trop long/lointain)."}
+        422: {"description": "Créneau invalide (pas sur une heure pleine, passé, ou trop long/lointain)."}
     },
 )
 def get_availability(

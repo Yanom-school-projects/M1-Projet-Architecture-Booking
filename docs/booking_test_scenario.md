@@ -1,4 +1,4 @@
-# Scénario de test manuel — service Booking (v2.7.0)
+# Scénario de test manuel — service Booking (v2.8.0)
 
 But : dérouler à la main le parcours complet (disponibilité, réservation,
 paiement, confirmation, vérification Access, annulation), les cas d'erreur, la
@@ -51,7 +51,7 @@ API https://booking-api-vhy5.onrender.com (Swagger : `/docs`), front
 https://booking-front-ltvv.onrender.com. La capacité vient de Parking (synchro
 toutes les heures). Premier appel après une période d'inactivité : environ 30 s.
 
-✅ `GET /v2/booking/health` renvoie `{"status": "ok", "service": "booking", "version": "2.7.0"}`, sans clé.
+✅ `GET /v2/booking/health` renvoie `{"status": "ok", "service": "booking", "version": "2.8.0"}`, sans clé.
 
 ---
 
@@ -89,13 +89,13 @@ toutes les heures). Premier appel après une période d'inactivité : environ 30
 
 1. Choisir le type, une plaque, un e-mail, puis pour le début et pour la fin une
    **date** et une heure sur les **roulettes** « heures : minutes » (heure de Paris) :
-   faire défiler les heures (00 à 23) puis les minutes (00, 15, 30, 45) à la molette,
+   faire défiler les heures (00 à 23) à la molette (les minutes sont fixées à 00),
    au doigt, en maintenant le clic et en tirant vers le haut ou le bas (avec élan), au
    clic sur une valeur ou aux flèches du clavier ; la valeur dans la bande du milieu est
-   retenue. ✅ Les roulettes tournent en boucle : après 23 vient 00, après 45 vient 00.
-   Par défaut : du prochain quart d'heure à une heure plus tard.
-2. Choisir 07 h 45 - 16 h 30 et **Vérifier la disponibilité** : ✅ rappel du créneau
-   (« du 28/11/2026 à 07:45 au 28/11/2026 à 16:30 (8 h 45 min) ») et message « Disponible ».
+   retenue. ✅ La roulette tourne en boucle : après 23 vient 00.
+   Par défaut : de la prochaine heure pleine à une heure plus tard.
+2. Choisir 07 h - 16 h et **Vérifier la disponibilité** : ✅ rappel du créneau
+   (« du 28/11/2026 à 07:00 au 28/11/2026 à 16:00 (9 h) ») et message « Disponible ».
 3. Fin avant le début, ou plus de 7 jours : ✅ message clair, aucun appel à Booking.
 4. Booking arrêté : ✅ « Booking ne répond pas… », pas de trace d'erreur Python.
 5. **Réserver** : ✅ code à 6 chiffres affiché, puis suivi du paiement jusqu'à « confirmée ».
@@ -143,7 +143,7 @@ Réservation encore `pending_payment` dont Payment a accepté le paiement : ✅
 
 | Cas | Comment | Attendu |
 |---|---|---|
-| Créneau hors quart d'heure | `start_at` à `15:20` | 422 |
+| Créneau hors heure pleine | `start_at` à `15:15` | 422 |
 | Créneau passé | `start_at` hier | 422 |
 | Au-delà de 30 jours | `start_at` dans 31 jours | 422 |
 | Durée > 7 jours | `end_at` = `start_at` + 8 jours | 422 |
@@ -206,12 +206,12 @@ curl.exe -i -H "X-API-Key: <clé>" https://booking-api-vhy5.onrender.com/v2/book
 
 ---
 
-## I. Quart d'heure
+## I. Heure pleine
 
 1. Allouer 1 place (`PUT /capacity-slots`) sur chaque quart d'heure de 7 h à 9 h.
-2. Réserver 7 h - 7 h 45, puis 7 h 45 - 9 h : ✅ les deux réussissent (aucun quart d'heure en commun).
-3. Réserver 7 h 30 - 8 h : ✅ 409, la place est prise sur ces quarts d'heure.
-4. `GET /availability` 7 h 45 - 16 h 30 : ✅ accepté ; `08:50` comme début : ✅ 422.
+2. Réserver 7 h - 8 h, puis 8 h - 9 h : ✅ les deux réussissent (aucun créneau en commun).
+3. Réserver 7 h - 9 h : ✅ 409, la place est déjà prise.
+4. `POST /reservations` 7 h 45 - 16 h 30 : ✅ 422 « heure pleine » (Pricing refuserait cette durée).
 
 ---
 
